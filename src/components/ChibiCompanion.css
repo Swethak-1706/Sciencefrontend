@@ -1,0 +1,119 @@
+.chibi-companion {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none !important;
+  background: white !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  transform: none !important;
+  scale: 1 !important;
+}
+
+.chibi-float {
+  animation: chibi-breathe 4s ease-in-out infinite !important;
+  transform-origin: center center !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  transform: none !important;
+  scale: 1 !important;
+  background: white !important;
+}
+
+.chibi-figure-wrap {
+  animation: chibi-sway 5.5s ease-in-out infinite !important;
+  transform-origin: center center !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  transform: none !important;
+  scale: 1 !important;
+  position: relative !important;
+  background: white !important;
+}
+
+.chibi-figure-img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  pointer-events: auto !important;
+  transform: none !important;
+  scale: 1 !important;
+  border: none !important;
+  background: white !important;
+}
+
+.chibi-blink-overlay {
+  animation: chibi-blink-overlay 7s infinite;
+  transform-origin: center;
+  opacity: 0;
+}
+
+.chibi-load-bounce {
+  animation: chibi-load-bounce 420ms ease-out;
+}
+
+@keyframes chibi-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes chibi-sway {
+  0%,
+  100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateX(1.5px) rotate(0.6deg);
+  }
+}
+
+@keyframes chibi-blink-overlay {
+  0%,
+  46%,
+  48%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0.05);
+  }
+  47% {
+    opacity: 0.16;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes chibi-load-bounce {
+  0% {
+    transform: translateY(2px);
+  }
+  65% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}

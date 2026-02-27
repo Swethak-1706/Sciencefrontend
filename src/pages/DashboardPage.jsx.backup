@@ -1,0 +1,592 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { getDashboard } from '../services/api'
+import AccuracyProgressBar from '../components/AccuracyProgressBar'
+import TimePerformanceChart from '../components/TimePerformanceChart'
+
+// Profession prediction logic based on scores
+const predictProfessions = (profile = {}, cognitive = {}, leadership = {}) => {
+  const scores = {
+    logical: Math.round(profile.logical_intelligence || 0),
+    strategic: Math.round(profile.strategic_intelligence || 0),
+    focus: Math.round(cognitive.focus_index || 0),
+    adaptability: Math.round(cognitive.adaptability_score || 0),
+    leadership: Math.round(leadership.leadership_index || 0),
+    emotional: Math.round(leadership.emotional_intelligence || 0),
+  }
+
+  const professions = []
+
+  // Logic: High Logical + Focus → Tech Roles
+  if (scores.logical >= 75 && scores.focus >= 70) {
+    professions.push({
+      title: 'Software Engineer',
+      reason: 'Strong logical reasoning and focus for complex problem-solving',
+      match: Math.min(100, Math.round((scores.logical + scores.focus) / 2)),
+      icon: '💻',
+    })
+    professions.push({
+      title: 'Data Analyst',
+      reason: 'Excellent analytical skills and attention to detail',
+      match: Math.min(100, Math.round((scores.logical + scores.focus + scores.strategic) / 3)),
+      icon: '📊',
+    })
+  } else if (scores.logical >= 65 && scores.focus >= 65) {
+    professions.push({
+      title: 'Systems Analyst',
+      reason: 'Good logical skills and focus for technical roles',
+      match: Math.min(100, Math.round((scores.logical + scores.focus) / 2)),
+      icon: '⚙️',
+    })
+  }
+
+  // Logic: High Leadership + Emotional Intelligence → People Management
+  if (scores.leadership >= 75 && scores.emotional >= 70) {
+    professions.push({
+      title: 'Team Manager',
+      reason: 'Strong leadership and emotional intelligence for people management',
+      match: Math.min(100, Math.round((scores.leadership + scores.emotional) / 2)),
+      icon: '👥',
+    })
+    professions.push({
+      title: 'HR Specialist',
+      reason: 'Excellent interpersonal skills and emotional understanding',
+      match: Math.min(100, Math.round((scores.leadership + scores.emotional + scores.adaptability) / 3)),
+      icon: '🤝',
+    })
+  } else if (scores.leadership >= 65 && scores.emotional >= 60) {
+    professions.push({
+      title: 'Team Lead',
+      reason: 'Good people skills and leadership potential',
+      match: Math.min(100, Math.round((scores.leadership + scores.emotional) / 2)),
+      icon: '🎯',
+    })
+  }
+
+  // Logic: High Strategic + Adaptability → Entrepreneurship/Product Management
+  if (scores.strategic >= 75 && scores.adaptability >= 75) {
+    professions.push({
+      title: 'Entrepreneur',
+      reason: 'Strategic thinking and adaptability for business ventures',
+      match: Math.min(100, Math.round((scores.strategic + scores.adaptability) / 2)),
+      icon: '🚀',
+    })
+    professions.push({
+      title: 'Product Manager',
+      reason: 'Strong strategic vision and ability to adapt to changes',
+      match: Math.min(100, Math.round((scores.strategic + scores.adaptability + scores.logical) / 3)),
+      icon: '📱',
+    })
+  } else if (scores.strategic >= 70 && scores.adaptability >= 70) {
+    professions.push({
+      title: 'Business Analyst',
+      reason: 'Good strategic and adaptive skills for business roles',
+      match: Math.min(100, Math.round((scores.strategic + scores.adaptability) / 2)),
+      icon: '💡',
+    })
+  }
+
+  // If no specific matches, suggest based on strongest areas
+  if (professions.length === 0) {
+    if (scores.logical >= 60) {
+      professions.push({
+        title: 'Technical Professional',
+        reason: 'Your logical skills are a strength',
+        match: scores.logical,
+        icon: '🔬',
+      })
+    }
+    if (scores.leadership >= 60) {
+      professions.push({
+        title: 'Consulting Professional',
+        reason: 'Your leadership potential is notable',
+        match: scores.leadership,
+        icon: '📈',
+      })
+    }
+  }
+
+  // Return top 2 professions
+  return professions.slice(0, 2).length > 0
+    ? professions.sort((a, b) => b.match - a.match).slice(0, 2)
+    : [
+        {
+          title: 'Career Development Path',
+          reason: 'Take more assessments to unlock career predictions',
+          match: 0,
+          icon: '🌱',
+        },
+      ]
+}
+
+function DashboardPage() {
+  const sessionId = useMemo(() => localStorage.getItem('session_id'), [])
+  const location = useLocation()
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [showQuizResults, setShowQuizResults] = useState(location.state?.showResults || false)
+  const quizResults = location.state?.results || null
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        if (!sessionId) {
+          return
+        }
+        const response = await getDashboard(sessionId)
+        setData(response)
+      } catch (err) {
+        console.error('Dashboard error:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    load()
+  }, [sessionId])
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-slate-200/70 p-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-center rounded-[2rem] border border-white/70 bg-slate-100/70 p-8 shadow-2xl backdrop-blur-sm">
+          <div className="text-center">
+            <div className="mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-300 border-t-slate-900"></div>
+            <p className="text-slate-600">Loading your performance dashboard...</p>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
+  if (!data) {
+    return (
+      <main className="min-h-screen bg-slate-200/70 p-6">
+        <div className="mx-auto max-w-7xl rounded-[2rem] border border-white/70 bg-slate-100/70 p-8 shadow-2xl backdrop-blur-sm">
+          <div className="text-center text-slate-600">Unable to load dashboard data. Please try refreshing.</div>
+        </div>
+      </main>
+    )
+  }
+
+  const profile = data.intelligence_profile || {}
+  const leadership = data.leadership_summary || {}
+  const cognitive = data.cognitive_scores || {}
+  const testResults = data.test_results || {}
+  const quizSummary = data.quiz_summary || {}
+  const skillScores = data.skill_scores || {}
+  const profileName = data.participant_name || localStorage.getItem('participant_name') || 'Participant'
+  
+  // Use quiz_summary for actual metrics
+  const totalQuestions = quizSummary.total_questions || 18
+  const correctAnswers = quizSummary.correct_answers || 0
+  const accuracy = quizSummary.accuracy || 0
+  const avgTime = quizSummary.avg_time_ms || 0
+  const bestTime = quizSummary.best_time_ms || 0
+  const completionRate = quizSummary.completion_rate || 0
+  const questionTimes = quizSummary.question_times || []
+  const allRoundsComplete = quizSummary.all_rounds_complete || false
+  
+  const quizTrend = data.learning_trend || []
+  const overallScore = Math.round(data.overall_score || 0)
+
+  const safeScore = (val) => Math.max(0, Math.min(100, Math.round(val || 0)))
+
+  // Use skill_scores for radar chart
+  const radarData = [
+    { subject: 'Logical', value: safeScore(skillScores.logical_thinking), score: safeScore(skillScores.logical_thinking) },
+    { subject: 'Strategic', value: safeScore(skillScores.strategic_thinking), score: safeScore(skillScores.strategic_thinking) },
+    { subject: 'Focus', value: safeScore(skillScores.focus_attention), score: safeScore(skillScores.focus_attention) },
+    { subject: 'Adaptability', value: safeScore(skillScores.adaptability), score: safeScore(skillScores.adaptability) },
+    { subject: 'Leadership', value: safeScore(skillScores.leadership), score: safeScore(skillScores.leadership) },
+    { subject: 'Decision Making', value: safeScore(skillScores.decision_making), score: safeScore(skillScores.decision_making) },
+  ]
+
+  const predictedProfessions = predictProfessions(profile, cognitive, leadership)
+
+  const getScoreInterpretation = () => {
+    const strengths = radarData
+      .filter((d) => d.score >= 75)
+      .map((d) => d.subject)
+      .join(', ')
+    const moderate = radarData
+      .filter((d) => d.score >= 60 && d.score < 75)
+      .map((d) => d.subject)
+      .join(', ')
+
+    if (strengths && moderate) {
+      return `Strong ${strengths}. Developing ${moderate}.`
+    }
+    if (strengths) {
+      return `Strong ${strengths}. Keep developing other areas.`
+    }
+    return 'Continue practicing to develop all skills.'
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-200/70 p-6">
+      <div className="mx-auto max-w-7xl">
+        {/* Header Section */}
+        <div className="mb-6 rounded-[2rem] border border-white/70 bg-slate-100/70 p-6 shadow-2xl backdrop-blur-sm">
+          <h1 className="text-4xl font-bold text-slate-900">Hi, {profileName}! 🎯</h1>
+          <p className="mt-2 text-sm text-slate-500">Your Performance Summary</p>
+        </div>
+
+        {/* � QUIZ RESULTS - Shown after All 3 Rounds Complete */}
+        {showQuizResults && quizResults && (
+          <div className="mb-8 rounded-3xl border-2 border-blue-400 bg-gradient-to-br from-blue-50/90 to-slate-50/90 p-8 shadow-2xl backdrop-blur-sm">
+            <div className="text-center mb-6">
+              <h2 className="text-3xl font-black text-blue-600 mb-2">🎓 QUIZ COMPLETION REPORT</h2>
+              <p className="text-sm text-slate-600">All 3 Rounds Completed Successfully!</p>
+            </div>
+            
+            <div className="grid grid-cols-4 gap-4 mb-6">
+              <div className="rounded-2xl bg-white/60 p-4 text-center border border-blue-200">
+                <div className="text-3xl font-black text-blue-600">{quizResults.correctAnswers}/{quizResults.totalQuestions}</div>
+                <div className="text-xs font-semibold text-slate-600 mt-1 uppercase">Correct Answers</div>
+              </div>
+              <div className="rounded-2xl bg-white/60 p-4 text-center border border-green-200">
+                <div className="text-3xl font-black text-green-600">{Math.round((quizResults.correctAnswers / quizResults.totalQuestions) * 100)}%</div>
+                <div className="text-xs font-semibold text-slate-600 mt-1 uppercase">Accuracy</div>
+              </div>
+              <div className="rounded-2xl bg-white/60 p-4 text-center border border-purple-200">
+                <div className="text-3xl font-black text-purple-600">{Math.round(quizResults.totalTime / 1000)}s</div>
+                <div className="text-xs font-semibold text-slate-600 mt-1 uppercase">Total Time</div>
+              </div>
+              <div className="rounded-2xl bg-white/60 p-4 text-center border border-orange-200">
+                <div className="text-3xl font-black text-orange-600">{Math.round(quizResults.bestTime / 1000)}s</div>
+                <div className="text-xs font-semibold text-slate-600 mt-1 uppercase">Best Time</div>
+              </div>
+            </div>
+
+            <div className="flex gap-3 justify-center">
+              <button 
+                onClick={() => setShowQuizResults(false)}
+                className="px-6 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 transition"
+              >
+                View Full Dashboard
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* �🔥 PERFORMANCE SUMMARY BOX - MAIN METRIC CARD */}
+        <div className="mb-6 rounded-3xl border border-white/70 bg-gradient-to-br from-white/90 to-slate-50/80 p-8 shadow-xl backdrop-blur-sm">
+          <h2 className="text-lg font-bold text-slate-900 mb-8 text-center">📊 Performance Summary</h2>
+          
+          {/* Two-Column Layout - Equal Width */}
+          <div className="grid grid-cols-2 gap-8 max-w-2xl mx-auto">
+            {/* Column 1: Quiz Accuracy */}
+            <div className="flex flex-col items-center justify-center py-6 px-4 rounded-2xl bg-gradient-to-br from-blue-50/60 to-slate-50/60 border border-blue-100/50 hover:shadow-md transition-all">
+              <div className="text-5xl mb-3">🎯</div>
+              <p className="text-5xl font-black text-slate-900 leading-tight">{quizAccuracy}%</p>
+              <p className="text-sm font-bold text-slate-700 mt-3 uppercase tracking-wide">Quiz Accuracy</p>
+              <p className="text-xs text-slate-500 mt-1 text-center">Percentage of correct answers</p>
+            </div>
+
+            {/* Column 2: Average Time */}
+            <div className="flex flex-col items-center justify-center py-6 px-4 rounded-2xl bg-gradient-to-br from-emerald-50/60 to-slate-50/60 border border-emerald-100/50 hover:shadow-md transition-all">
+              <div className="text-5xl mb-3">⏱️</div>
+              <p className="text-5xl font-black text-slate-900 leading-tight">{avgReactionTime}</p>
+              <p className="text-sm font-bold text-slate-700 mt-3 uppercase tracking-wide">Avg Time</p>
+              <p className="text-xs text-slate-500 mt-1 text-center">Milliseconds per question</p>
+            </div>
+          </div>
+
+          {/* Divider */}
+          <div className="border-t border-slate-200 mt-8 pt-6">
+            {/* Quick Stats Row */}
+            <div className="grid grid-cols-4 gap-3 text-center">
+              <div>
+                <p className="text-xs text-slate-500 font-medium mb-1">Attempts</p>
+                <p className="text-2xl font-bold text-slate-900">{totalAttempts}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 font-medium mb-1">Correct</p>
+                <p className="text-2xl font-bold text-green-600">{correctAttempts}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 font-medium mb-1">Fastest</p>
+                <p className="text-2xl font-bold text-blue-600">{bestReactionTime}ms</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 font-medium mb-1">Success Rate</p>
+                <p className="text-2xl font-bold text-purple-600">
+                  {totalAttempts > 0 ? Math.round((correctAttempts / totalAttempts) * 100) : 0}%
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* MAIN CHARTS SECTION - 2 Column Layout with New Simple Charts */}
+        <div className="mb-6 grid gap-6 lg:grid-cols-2">
+          {/* Left: Overall Performance Score */}
+          <div className="rounded-3xl border border-white/70 bg-white/80 p-6 shadow-xl backdrop-blur-sm hover:shadow-2xl transition-all duration-300">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-lg font-bold text-slate-900">Overall Performance</h2>
+              <div className={`text-sm font-bold px-3 py-1 rounded-full border-2 ${
+                overallScore >= 80
+                  ? 'bg-green-100 text-green-700 border-green-300'
+                  : overallScore >= 60
+                  ? 'bg-blue-100 text-blue-700 border-blue-300'
+                  : 'bg-yellow-100 text-yellow-700 border-yellow-300'
+              }`}>
+                {overallScore >= 80 ? '🌟 Excellent' : overallScore >= 60 ? '⚡ Good' : '📈 Fair'}
+              </div>
+            </div>
+
+            {/* Main Score - Centered */}
+            <div className="mb-8 text-center">
+              <div className="text-6xl font-black text-slate-900">{overallScore}</div>
+              <div className="text-sm text-slate-500 mt-2 font-medium">Overall Score out of 100</div>
+            </div>
+
+            {/* Accuracy Progress Bar - Using New Component */}
+            <div className="mb-6 pb-6 border-b border-slate-200">
+              <AccuracyProgressBar accuracy={quizAccuracy} />
+            </div>
+
+            {/* Key Statistics */}
+            <div className="space-y-4">
+              <div className="flex justify-between items-center p-3 rounded-lg bg-slate-50 hover:bg-slate-100 transition-all">
+                <span className="text-sm font-medium text-slate-700">Quizzes Attempted</span>
+                <span className="text-lg font-bold text-slate-900">{totalAttempts}</span>
+              </div>
+              <div className="flex justify-between items-center p-3 rounded-lg bg-green-50 hover:bg-green-100 transition-all">
+                <span className="text-sm font-medium text-green-700">Correct Answers</span>
+                <span className="text-lg font-bold text-green-600">{correctAttempts}</span>
+              </div>
+              <div className="flex justify-between items-center p-3 rounded-lg bg-blue-50 hover:bg-blue-100 transition-all">
+                <span className="text-sm font-medium text-blue-700">Best Response Time</span>
+                <span className="text-lg font-bold text-blue-600">{bestReactionTime}ms</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Time Performance Chart */}
+          <div className="rounded-3xl border border-white/70 bg-white/80 p-6 shadow-xl backdrop-blur-sm hover:shadow-2xl transition-all duration-300">
+            <TimePerformanceChart quizTrend={quizTrend} />
+          </div>
+        </div>
+
+        {/* Intelligence Profile Section - Improved Alignment */}
+        <div className="mb-6 rounded-3xl border border-white/70 bg-white/80 p-6 shadow-xl backdrop-blur-sm">
+          <h2 className="text-xl font-bold text-slate-900 mb-2">Your Intelligence Profile</h2>
+          <p className="text-sm text-slate-500 mb-6">Key cognitive strengths assessment</p>
+
+          {/* Skills Grid - Improved Alignment & Spacing */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+            {radarData.map((skill) => (
+              <div
+                key={skill.subject}
+                className="flex flex-col items-center p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200 hover:shadow-md transition-all duration-300"
+              >
+                <p className="text-sm font-bold text-slate-900 text-center mb-3 h-8 flex items-center">{skill.subject}</p>
+                <div className="text-3xl font-black text-slate-900 mb-3">{skill.score}</div>
+                <div className="w-full h-2.5 bg-slate-300 rounded-full overflow-hidden border border-slate-400">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      skill.score >= 75
+                        ? 'bg-gradient-to-r from-green-400 to-emerald-500'
+                        : skill.score >= 60
+                        ? 'bg-gradient-to-r from-blue-400 to-cyan-500'
+                        : 'bg-gradient-to-r from-yellow-400 to-orange-500'
+                    }`}
+                    style={{ width: `${skill.score}%` }}
+                  />
+                </div>
+                <p className="text-xs text-slate-600 mt-2 font-semibold text-center">
+                  {skill.score >= 75 ? '🟢 Strong' : skill.score >= 60 ? '🔵 Developing' : '🟡 Practice'}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Color Legend */}
+          <div className="grid grid-cols-3 gap-4 text-center text-xs p-4 bg-slate-50 rounded-2xl border border-slate-200">
+            <div className="flex flex-col items-center">
+              <div className="w-3 h-3 rounded-full bg-green-500 mb-2"></div>
+              <span className="text-slate-900 font-semibold">High (75+)</span>
+              <span className="text-slate-600">Strong Ability</span>
+            </div>
+            <div className="flex flex-col items-center">
+              <div className="w-3 h-3 rounded-full bg-blue-500 mb-2"></div>
+              <span className="text-slate-900 font-semibold">Medium (60-74)</span>
+              <span className="text-slate-600">Developing</span>
+            </div>
+            <div className="flex flex-col items-center">
+              <div className="w-3 h-3 rounded-full bg-yellow-500 mb-2"></div>
+              <span className="text-slate-900 font-semibold">Low (&lt;60)</span>
+              <span className="text-slate-600">Needs Practice</span>
+            </div>
+          </div>
+
+          {/* Interpretation */}
+          <p className="text-sm text-slate-700 mt-6 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-center font-medium">
+            {getScoreInterpretation()}
+          </p>
+        </div>
+
+        {/* Predictive Profession Section - Improved Layout */}
+        <div className="mb-6 rounded-3xl border border-white/70 bg-white/80 p-6 shadow-xl backdrop-blur-sm">
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold text-slate-900">🎯 Predicted Career Paths</h2>
+            <p className="text-sm text-slate-500 mt-1">Based on your cognitive profile and test results</p>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-2 mb-6">
+            {predictedProfessions.map((prof, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-5 hover:shadow-lg hover:border-slate-300 transition-all duration-300"
+              >
+                {/* Header with Icon and Title */}
+                <div className="flex items-start gap-4 mb-4">
+                  <div className="text-4xl flex-shrink-0">{prof.icon}</div>
+                  <div className="flex-1">
+                    <h3 className="text-lg font-bold text-slate-900 leading-tight">{prof.title}</h3>
+                  </div>
+                </div>
+
+                {/* Description */}
+                <p className="text-sm text-slate-600 mb-4 leading-relaxed">{prof.reason}</p>
+
+                {/* Match Score - Better Alignment */}
+                <div className="pt-4 border-t border-slate-200">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-slate-600 uppercase tracking-wide">Match Score</span>
+                    <div className="flex-1 max-w-xs">
+                      <div className="w-full h-2.5 bg-slate-200/50 rounded-full overflow-hidden border border-slate-300">
+                        <div
+                          className="h-full bg-gradient-to-r from-indigo-400 to-blue-500 rounded-full transition-all duration-500"
+                          style={{ width: `${prof.match}%` }}
+                        />
+                      </div>
+                    </div>
+                    <span className="text-sm font-bold text-slate-900 w-12 text-right">{prof.match}%</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tip Box */}
+          <div className="rounded-2xl bg-gradient-to-r from-blue-50 to-cyan-50 border border-blue-200 p-4">
+            <p className="text-sm text-blue-900 leading-relaxed">
+              <span className="font-bold">💡 Pro Tip:</span> These career suggestions are based on your current performance. Keep practicing and developing all skills to unlock more career opportunities!
+            </p>
+          </div>
+        </div>
+
+        {/* Competency Breakdown Section - Improved Alignment */}
+        <div className="mb-6 rounded-3xl border border-white/70 bg-white/80 p-6 shadow-xl backdrop-blur-sm">
+          <h2 className="text-xl font-bold text-slate-900 mb-2">📊 Competency Breakdown</h2>
+          <p className="text-sm text-slate-500 mb-6">Key competencies based on assessments</p>
+          
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Leadership Card */}
+            <div className="rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100 p-5 border border-blue-200 hover:shadow-lg transition-all duration-300">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-bold text-blue-900">Leadership</p>
+                <span className="text-2xl">👥</span>
+              </div>
+              <p className="text-3xl font-bold text-blue-700 mb-4">{safeScore(leadership.leadership_index)}</p>
+              <div className="h-2 bg-blue-200 rounded-full overflow-hidden border border-blue-300">
+                <div className="h-full bg-gradient-to-r from-blue-400 to-blue-600" style={{ width: `${safeScore(leadership.leadership_index)}%` }} />
+              </div>
+            </div>
+
+            {/* Strategic Thinking Card */}
+            <div className="rounded-2xl bg-gradient-to-br from-green-50 to-green-100 p-5 border border-green-200 hover:shadow-lg transition-all duration-300">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-bold text-green-900">Strategic Thinking</p>
+                <span className="text-2xl">🧠</span>
+              </div>
+              <p className="text-3xl font-bold text-green-700 mb-4">{safeScore(leadership.strategic_ability)}</p>
+              <div className="h-2 bg-green-200 rounded-full overflow-hidden border border-green-300">
+                <div className="h-full bg-gradient-to-r from-green-400 to-green-600" style={{ width: `${safeScore(leadership.strategic_ability)}%` }} />
+              </div>
+            </div>
+
+            {/* Focus & Stability Card */}
+            <div className="rounded-2xl bg-gradient-to-br from-purple-50 to-purple-100 p-5 border border-purple-200 hover:shadow-lg transition-all duration-300">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-bold text-purple-900">Focus & Stability</p>
+                <span className="text-2xl">🎯</span>
+              </div>
+              <p className="text-3xl font-bold text-purple-700 mb-4">{safeScore(cognitive.mental_stability)}</p>
+              <div className="h-2 bg-purple-200 rounded-full overflow-hidden border border-purple-300">
+                <div className="h-full bg-gradient-to-r from-purple-400 to-purple-600" style={{ width: `${safeScore(cognitive.mental_stability)}%` }} />
+              </div>
+            </div>
+
+            {/* Decision Making Card */}
+            <div className="rounded-2xl bg-gradient-to-br from-orange-50 to-orange-100 p-5 border border-orange-200 hover:shadow-lg transition-all duration-300">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm font-bold text-orange-900">Decision Making</p>
+                <span className="text-2xl">⚡</span>
+              </div>
+              <p className="text-3xl font-bold text-orange-700 mb-4">{safeScore(leadership.decision_confidence)}</p>
+              <div className="h-2 bg-orange-200 rounded-full overflow-hidden border border-orange-300">
+                <div className="h-full bg-gradient-to-r from-orange-400 to-orange-600" style={{ width: `${safeScore(leadership.decision_confidence)}%` }} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Cognitive Assessment Results Section - Improved Alignment */}
+        <div className="rounded-3xl border border-white/70 bg-white/80 p-6 shadow-xl backdrop-blur-sm">
+          <h2 className="text-xl font-bold text-slate-900 mb-2">🧪 Cognitive Assessment Summary</h2>
+          <p className="text-sm text-slate-500 mb-6">Key findings from your cognitive tests</p>
+          
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Pattern Recognition */}
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-rose-50 to-rose-100 p-5 hover:shadow-md transition-all duration-300">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="text-3xl">🔄</span>
+                <p className="font-bold text-slate-900 flex-1">Pattern Recognition</p>
+              </div>
+              <p className="text-sm text-slate-700 bg-white/50 rounded-lg p-3">
+                {testResults.pattern_switching || '✓ Assessment completed'}
+              </p>
+            </div>
+
+            {/* Memory Recall */}
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-amber-50 to-amber-100 p-5 hover:shadow-md transition-all duration-300">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="text-3xl">🧠</span>
+                <p className="font-bold text-slate-900 flex-1">Memory Recall</p>
+              </div>
+              <p className="text-sm text-slate-700 bg-white/50 rounded-lg p-3">
+                {testResults.memory_recall || '✓ Assessment completed'}
+              </p>
+            </div>
+
+            {/* Focus & Distraction */}
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-cyan-50 to-cyan-100 p-5 hover:shadow-md transition-all duration-300">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="text-3xl">👁️</span>
+                <p className="font-bold text-slate-900 flex-1">Focus & Distraction</p>
+              </div>
+              <p className="text-sm text-slate-700 bg-white/50 rounded-lg p-3">
+                {testResults.distraction || '✓ Assessment completed'}
+              </p>
+            </div>
+
+            {/* Speed & Accuracy */}
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-indigo-50 to-indigo-100 p-5 hover:shadow-md transition-all duration-300">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="text-3xl">⚡</span>
+                <p className="font-bold text-slate-900 flex-1">Speed & Accuracy</p>
+              </div>
+              <p className="text-sm text-slate-700 bg-white/50 rounded-lg p-3">
+                {testResults.speed_accuracy || '✓ Assessment completed'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  )
+}
+
+export default DashboardPage
